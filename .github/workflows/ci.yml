@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Unit tests
+        run: dotnet test --project tests/Orders.UnitTests --configuration Release --no-build
+
+      - name: Integration tests
+        run: dotnet test --project tests/Orders.IntegrationTests --configuration Release --no-build
+
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.17.3
+
+      - name: Check formatting
+        run: terraform fmt -check -recursive -diff infra
+
+      - name: Init
+        run: terraform -chdir=infra init -backend=false -input=false
+
+      - name: Validate
+        run: terraform -chdir=infra validate
+
+  smoke:
+    name: Compose smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the stack
+        run: docker compose up --build --wait
+
+      - name: Place an order and wait for the worker
+        run: |
+          id=$(curl -fsS http://localhost:8081/orders \
+            -H 'Content-Type: application/json' \
+            -d '{"customerId":"ci","items":[{"sku":"A-1","quantity":1,"unitPrice":9.99}]}' | jq -r .id)
+          for attempt in $(seq 1 60); do
+            status=$(curl -fsS "http://localhost:8081/orders/$id" | jq -r .status)
+            if [ "$status" = "Confirmed" ]; then
+              echo "Order $id was confirmed after $attempt checks."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "Order $id was not confirmed. Last status: $status"
+          exit 1
+
+      - name: Check the request size limit
+        run: |
+          body=$(printf '{"customerId":"%s","items":[]}' "$(head -c 70000 /dev/zero | tr '\0' 'a')")
+          status=$(printf '%s' "$body" | curl -s -o /dev/null -w '%{http_code}' http://localhost:8081/orders \
+            -H 'Content-Type: application/json' --data-binary @-)
+          echo "Status: $status"
+          [ "$status" = "413" ]
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs --no-color
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down --volumes
