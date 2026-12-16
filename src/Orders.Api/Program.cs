@@ -73,4 +73,6 @@ app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => fa
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
 app.MapOrderEndpoints();
 
-await app.RunAsync();
+await app.StartAsync();
+await app.WaitForShutdownAsync();
+await app.DisposeAsync();
