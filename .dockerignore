@@ -1,0 +1,14 @@
+**/bin
+**/obj
+**/TestResults
+**/.terraform
+**/*.tfstate*
+.git
+.github
+.idea
+.vs
+.env
+artifacts
+tests
+README.md
+docker-compose.yml

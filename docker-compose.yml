@@ -1,0 +1,56 @@
+name: order-events
+
+services:
+  localstack:
+    image: localstack/localstack:4.14.0
+    environment:
+      SERVICES: dynamodb,iam,lambda,logs,sns,sqs,sts
+      AWS_DEFAULT_REGION: eu-central-1
+      LAMBDA_IGNORE_ARCHITECTURE: "1"
+      LAMBDA_DOCKER_NETWORK: order-events_default
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4566:4566"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4566/_localstack/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  infra:
+    build:
+      context: .
+      target: infra
+    depends_on:
+      localstack:
+        condition: service_healthy
+    command: ["-var", "localstack_endpoint=http://localstack:4566"]
+    volumes:
+      - terraform-state:/state
+    restart: "no"
+
+  api:
+    build: .
+    depends_on:
+      infra:
+        condition: service_completed_successfully
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: eu-central-1
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      Orders__TableName: order-events
+      Orders__TopicArn: arn:aws:sns:eu-central-1:000000000000:order-events
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "127.0.0.1:8081:8080"
+
+volumes:
+  terraform-state:
