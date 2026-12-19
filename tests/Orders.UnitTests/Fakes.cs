@@ -26,6 +26,8 @@ internal sealed class FakeOutboxStore : IOutboxStore
 {
     public List<OutboxMessage> Pending { get; } = [];
 
+    public Exception? DeleteFailure { get; set; }
+
     public List<int> RequestedLimits { get; } = [];
 
     public Task<IReadOnlyList<OutboxMessage>> GetPendingAsync(int limit, CancellationToken cancellationToken)
@@ -36,6 +38,11 @@ internal sealed class FakeOutboxStore : IOutboxStore
 
     public Task DeleteAsync(OutboxMessage message, CancellationToken cancellationToken)
     {
+        if (DeleteFailure is not null)
+        {
+            throw DeleteFailure;
+        }
+
         Pending.Remove(message);
         return Task.CompletedTask;
     }

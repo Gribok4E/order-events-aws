@@ -36,13 +36,29 @@ public sealed class OutboxPublisher(
             try
             {
                 await publisher.PublishAsync(message, cancellationToken);
-                await outbox.DeleteAsync(message, cancellationToken);
             }
             catch (Exception exception) when (AwsFailure.IsExpected(exception))
             {
                 logger.Log(
                     AwsFailure.LogLevelFor(exception),
                     "Publishing {EventType} {EventId} failed. The next run tries again. {ErrorType}: {ErrorMessage}",
+                    message.EventType,
+                    message.EventId,
+                    exception.GetType().Name,
+                    exception.Message);
+
+                return published;
+            }
+
+            try
+            {
+                await outbox.DeleteAsync(message, cancellationToken);
+            }
+            catch (Exception exception) when (AwsFailure.IsExpected(exception))
+            {
+                logger.Log(
+                    AwsFailure.LogLevelFor(exception),
+                    "{EventType} {EventId} was published but not removed from the outbox. The next run may publish it again. {ErrorType}: {ErrorMessage}",
                     message.EventType,
                     message.EventId,
                     exception.GetType().Name,
