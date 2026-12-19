@@ -139,6 +139,22 @@ public sealed class OrderPlacedHandlerTests
         Assert.Equal(LogLevel.Warning, Assert.Single(_logger.Entries).Level);
     }
 
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1000)]
+    public async Task An_exhausted_lambda_budget_leaves_the_whole_batch_for_retry(int milliseconds)
+    {
+        var function = new Function(_handler);
+        var batch = Batch(Message("m-1", KnownOrderEvent()), Message("m-2", KnownOrderEvent()));
+
+        var response = await function.HandleAsync(
+            batch,
+            new TestLambdaContext { RemainingTime = TimeSpan.FromMilliseconds(milliseconds) });
+
+        Assert.Equal(["m-1", "m-2"], response.BatchItemFailures.Select(failure => failure.ItemIdentifier));
+        Assert.Empty(_store.Confirmations);
+    }
+
     [Fact]
     public async Task When_the_lambda_runs_out_of_time_only_the_unfinished_messages_are_reported()
     {
