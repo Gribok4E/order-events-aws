@@ -1,5 +1,6 @@
 using System.Net;
 using Amazon.Runtime;
+using LogLevel = Microsoft.Extensions.Logging.LogLevel;
 
 namespace Orders.Api.Infrastructure;
 

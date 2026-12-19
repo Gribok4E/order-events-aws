@@ -36,9 +36,7 @@ public sealed class Function
     public async Task<SQSBatchResponse> HandleAsync(SQSEvent sqsEvent, ILambdaContext context)
     {
         var timeLeft = context.RemainingTime - StopBeforeTimeout;
-        using var cancellation = timeLeft > TimeSpan.Zero
-            ? new CancellationTokenSource(timeLeft)
-            : new CancellationTokenSource();
+        using var cancellation = new CancellationTokenSource(timeLeft > TimeSpan.Zero ? timeLeft : TimeSpan.Zero);
 
         return await _handler.HandleAsync(sqsEvent, cancellation.Token);
     }

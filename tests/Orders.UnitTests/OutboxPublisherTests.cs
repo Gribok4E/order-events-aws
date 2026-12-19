@@ -56,6 +56,24 @@ public sealed class OutboxPublisherTests
     }
 
     [Fact]
+    public async Task A_delete_failure_reports_that_the_event_was_published_and_keeps_it_for_retry()
+    {
+        var message = Message("corr-1");
+        _outbox.Pending.Add(message);
+        _outbox.DeleteFailure = new TimeoutException("Delete timed out.");
+
+        var published = await CreatePublisher().PublishPendingAsync(Cancellation);
+
+        Assert.Equal(0, published);
+        Assert.Equal([message], _events.Published);
+        Assert.Equal([message], _outbox.Pending);
+        var warning = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Warning, warning.Level);
+        Assert.Contains(message.EventId.ToString(), warning.Message, StringComparison.Ordinal);
+        Assert.Contains("published but not removed from the outbox", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_failed_message_is_one_warning_with_its_event_id_and_correlation_id()
     {
         var failing = Message("corr-2");

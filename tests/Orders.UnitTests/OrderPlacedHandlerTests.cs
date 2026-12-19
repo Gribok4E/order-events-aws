@@ -1,6 +1,9 @@
+using System.Net;
 using System.Text.Json;
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.SQSEvents;
 using Amazon.Lambda.TestUtilities;
+using Amazon.Runtime;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Orders.Core;
@@ -112,6 +115,21 @@ public sealed class OrderPlacedHandlerTests
     }
 
     [Fact]
+    public async Task A_denied_store_call_is_an_error_and_the_message_is_retried()
+    {
+        var order = KnownOrderEvent();
+        _store.FailingOrderId = order.OrderId;
+        _store.Failure = new AmazonDynamoDBException("Denied.", ErrorType.Unknown, "AccessDeniedException", "request-1", HttpStatusCode.Forbidden);
+
+        var response = await _handler.HandleAsync(Batch(Message("m-1", order)), Cancellation);
+
+        Assert.Equal(["m-1"], response.BatchItemFailures.Select(failure => failure.ItemIdentifier));
+        var error = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Error, error.Level);
+        Assert.Null(error.Exception);
+    }
+
+    [Fact]
     public async Task A_bug_is_logged_as_an_error_with_the_exception_and_the_message_is_reported_as_failed()
     {
         var failing = KnownOrderEvent();
@@ -137,6 +155,22 @@ public sealed class OrderPlacedHandlerTests
 
         Assert.Single(response.BatchItemFailures);
         Assert.Equal(LogLevel.Warning, Assert.Single(_logger.Entries).Level);
+    }
+
+    [Theory]
+    [InlineData(500)]
+    [InlineData(1000)]
+    public async Task An_exhausted_lambda_budget_leaves_the_whole_batch_for_retry(int milliseconds)
+    {
+        var function = new Function(_handler);
+        var batch = Batch(Message("m-1", KnownOrderEvent()), Message("m-2", KnownOrderEvent()));
+
+        var response = await function.HandleAsync(
+            batch,
+            new TestLambdaContext { RemainingTime = TimeSpan.FromMilliseconds(milliseconds) });
+
+        Assert.Equal(["m-1", "m-2"], response.BatchItemFailures.Select(failure => failure.ItemIdentifier));
+        Assert.Empty(_store.Confirmations);
     }
 
     [Fact]
