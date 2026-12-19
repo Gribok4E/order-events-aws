@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Amazon.Lambda.SQSEvents;
-using Amazon.Runtime;
 using Microsoft.Extensions.Logging;
+using Orders.Api.Infrastructure;
 using Orders.Core;
 
 namespace Orders.Worker;
@@ -79,11 +79,6 @@ public sealed class OrderPlacedHandler(
         }
     }
 
-    private static bool IsAwsFailure(Exception exception)
-    {
-        return exception is AmazonServiceException or AmazonClientException or HttpRequestException or TimeoutException;
-    }
-
     private async Task<bool> TryHandleAsync(SQSEvent.SQSMessage message, CancellationToken cancellationToken)
     {
         if (cancellationToken.IsCancellationRequested)
@@ -131,9 +126,10 @@ public sealed class OrderPlacedHandler(
                 orderPlaced.EventId);
             return false;
         }
-        catch (Exception exception) when (IsAwsFailure(exception))
+        catch (Exception exception) when (AwsFailure.IsExpected(exception))
         {
-            logger.LogWarning(
+            logger.Log(
+                AwsFailure.LogLevelFor(exception),
                 "Handling event {EventId} failed. SQS delivers it again. {ErrorType}: {ErrorMessage}",
                 orderPlaced.EventId,
                 exception.GetType().Name,

@@ -17,7 +17,7 @@
     <ProjectReference Include="..\Orders.Core\Orders.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Orders.UnitTests" />
+    <Compile Include="..\Orders.Api\Infrastructure\AwsFailure.cs" Link="Infrastructure\AwsFailure.cs" />
     <InternalsVisibleTo Include="Orders.IntegrationTests" />
   </ItemGroup>
 </Project>

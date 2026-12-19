@@ -1,6 +1,9 @@
+using System.Net;
 using System.Text.Json;
+using Amazon.DynamoDBv2;
 using Amazon.Lambda.SQSEvents;
 using Amazon.Lambda.TestUtilities;
+using Amazon.Runtime;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Orders.Core;
@@ -109,6 +112,21 @@ public sealed class OrderPlacedHandlerTests
         Assert.Equal(LogLevel.Warning, warning.Level);
         Assert.Null(warning.Exception);
         Assert.Contains("The table is down.", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_denied_store_call_is_an_error_and_the_message_is_retried()
+    {
+        var order = KnownOrderEvent();
+        _store.FailingOrderId = order.OrderId;
+        _store.Failure = new AmazonDynamoDBException("Denied.", ErrorType.Unknown, "AccessDeniedException", "request-1", HttpStatusCode.Forbidden);
+
+        var response = await _handler.HandleAsync(Batch(Message("m-1", order)), Cancellation);
+
+        Assert.Equal(["m-1"], response.BatchItemFailures.Select(failure => failure.ItemIdentifier));
+        var error = Assert.Single(_logger.Entries);
+        Assert.Equal(LogLevel.Error, error.Level);
+        Assert.Null(error.Exception);
     }
 
     [Fact]
