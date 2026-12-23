@@ -25,7 +25,7 @@ RUN terraform init -input=false \
 COPY --from=build /worker /worker
 ENTRYPOINT ["terraform", "apply", "-auto-approve", "-input=false", "-var-file=localstack.tfvars", "-var", "worker_publish_dir=/worker"]
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:70aed2775011f119f2f2cca25a498b252db7bd67e6a683fd2b76ac729c21e784 AS api
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:48d998547a4ababd526e52f9d11420393ca8671648025978813ec7f46feae8b4 AS api
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/*
